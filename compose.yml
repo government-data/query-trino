@@ -43,6 +43,10 @@ name: query-trino
 
 volumes:
   worker-data: {}
+  # Mounted at the image's /home/trino, empty and owned by uid 1000: Docker
+  # gives an empty volume the ownership of the image's folder it covers, so
+  # Trino (uid 1000) can write it. A folder the image does not have, such as
+  # /spill, would make the volume root's, and Trino would not start.
   spill: {}
 
 secrets:
@@ -78,7 +82,7 @@ services:
       - ./trino:/etc/trino-module:ro
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
       - worker-data:/data/trino
-      - spill:/spill
+      - spill:/home/trino
     healthcheck:
       # Trino's own health-check reads /etc/trino; this etc is rendered.
       test: ["CMD", "bash", "-c", "[[ $$(curl -fsS http://127.0.0.1:8091/v1/info) == *'\"starting\":false'* ]]"]
