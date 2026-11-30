@@ -2,7 +2,7 @@
 # and 0013): Trino's workers on the machines of the role `trino-worker`.
 # Its version is the module's own; a release tag is `v` + this version.
 name: query-trino
-version: 0.2.0
+version: 0.2.1
 
 # The coordinator's release, exactly: the agent refuses a mismatch, so a
 # worker never joins a coordinator of another version.
@@ -11,6 +11,12 @@ requires:
     - name: trino-cluster
       version: 484
       protocols: [trino-internal]
+
+# Trino runs as uid 1000: the owner of what the worker's machine hands its
+# containers, the role's secrets and its copy of the machine's certificate
+# (quality-sdk decision 0013, ruling C1). It generates no secret.
+secrets:
+  uid: 1000
 
 # All workers are updated together in the Trino upgrade's planned stop
 # (engine-trino's coordinator drains first); a stopped worker shuts down
