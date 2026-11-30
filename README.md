@@ -23,3 +23,14 @@ cargo fmt --all -- --check
 cargo clippy -p trino-client --all-targets --locked -- -D warnings
 cargo test -p trino-client --locked
 ```
+
+## Releasing
+
+A person pushes the tag `v<version>`, where the version is `module.yaml`'s
+at the tagged commit. `.github/workflows/release.yml` builds the package
+(`tools/package.sh <version>`: `module.yaml`, `compose.yml`, `trino/`,
+`proxy/`), keeps it as the run's artifact and attaches it to the tag's
+GitHub release with its SHA-256. The module builds no image: Trino and the
+lake proxy are mirrored into `quality-data/query-trino/trino` and `/proxy`
+with quality-sdk's `tools/mirror-image.sh`, at engine-trino's digests. The
+workflow needs no AWS role.
