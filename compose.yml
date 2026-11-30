@@ -19,10 +19,12 @@
 #
 # Required environment, which the node agent writes as this module's .env
 # (quality-sdk decision 0013, ruling R3 of 2026-11-29): from the node,
-# QD_MACHINE_DIR (ca.crt, machine.pem) and QD_SECRETS_DIR (the role's
+# QD_MACHINE_DIR (this module's copy of ca.crt and machine.pem) and
+# QD_SECRETS_DIR (the role's
 # secrets: trino-shared-secret, lake-query-engine-access-key,
 # lake-query-engine-secret-key; module.yaml; handed over mTLS, never in the
-# role's files); from the core, QD_MACHINE_NAME (this machine's name, as in
+# role's files), both owned by uid 1000, module.yaml's secrets.uid (ruling
+# C1); from the core, QD_MACHINE_NAME (this machine's name, as in
 # its certificate), QD_CORE_NAME (the master's machine name: the
 # coordinator is https://trino.<QD_CORE_NAME> on the master's 443, ruling
 # 90), QD_LAKE_GATE (<lake machine>:443), QD_LAKE_NAME (<lake machine>) and
