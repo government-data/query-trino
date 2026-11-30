@@ -1,0 +1,92 @@
+name: Release
+
+# A `v*` tag releases the module's package (quality-sdk decision 0002 step
+# 15): the tag must be `v` + the `version` of module.yaml at the tagged commit
+# (the module's one version source). The package is built from the tagged
+# commit, kept as the run's artifact and attached to the tag's GitHub
+# release, with its SHA-256 printed.
+#
+# query-trino builds no image: the images it runs (Trino, and Traefik as the
+# lake proxy) are mirrored by a person into its ECR repositories
+# (quality-data/query-trino/trino and /proxy) with quality-sdk's
+# tools/mirror-image.sh, with the same digests as engine-trino's (decision
+# 0011). So this workflow needs no AWS role and calls no AWS. Nothing is
+# written to S3: the package reaches an index through `qsdk publish`.
+
+on:
+  push:
+    tags: ["v*"]
+
+# A tag is released once at a time; a second run waits instead of racing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag matches module.yaml's version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(yq -r '.version' module.yaml)
+          if [ -z "$version" ] || [ "$version" = "null" ]; then
+            echo "::error::module.yaml has no version"; exit 1
+          fi
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG is not v + module.yaml's version ($version)"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # The package, from the tagged commit: kept as the run's artifact and
+  # attached to the tag's GitHub release. Not uploaded to S3.
+  package:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the package
+        id: package
+        run: |
+          OUT_DIR="$RUNNER_TEMP/dist" tools/package.sh "$VERSION"
+          sum=$(sha256sum "$RUNNER_TEMP/dist/query-trino-$VERSION.tar.gz" | cut -d' ' -f1)
+          echo "query-trino-$VERSION.tar.gz $sum"
+          echo "- \`query-trino-$VERSION.tar.gz\` \`sha256:$sum\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-query-trino
+          path: ${{ runner.temp }}/dist/query-trino-${{ env.VERSION }}.tar.gz
+          if-no-files-found: error
+      # The same commit makes the same package bytes, so a rerun replaces the
+      # asset with identical bytes.
+      - name: Attach the package to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          file="$RUNNER_TEMP/dist/query-trino-$VERSION.tar.gz"
+          notes="query-trino $VERSION
+
+          - package \`query-trino-$VERSION.tar.gz\` \`sha256:$SHA256\`
+          - images: mirrored, not built here (\`quality-data/query-trino/trino\`, \`quality-data/query-trino/proxy\`)"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$file" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$file" --verify-tag --title "query-trino $VERSION" \
+              --notes "$notes" --repo "$GITHUB_REPOSITORY"
+          fi
