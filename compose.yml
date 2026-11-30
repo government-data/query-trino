@@ -11,20 +11,22 @@
 #
 # - `worker`: Trino's worker (trino/), HTTPS on 443 with this machine's
 #   certificate, the machine's one published port (ruling 71 of decision
-#   0011): Trino announces `https://<TRINO_NODE_NAME>:443` and the
+#   0011): Trino announces `https://<QD_MACHINE_NAME>:443` and the
 #   coordinator calls it there. On stop it shuts down gracefully
 #   (entrypoint.sh), within stop_grace_period.
 # - `lake-proxy`: in the worker's network namespace, the loopback way to
 #   the lake's gate with the machine's certificate (proxy/).
 #
-# Required environment: QD_MACHINE_DIR (ca.crt, machine.pem), TRINO_NODE_NAME
-# (this machine's name, as in its certificate), QD_CORE_NAME (the master's
-# machine name: the coordinator is https://trino.<QD_CORE_NAME> on the
-# master's 443, ruling 90), QD_LAKE_GATE (<lake machine>:443), QD_LAKE_NAME
-# (<lake machine>), TRINO_LAKE_WAREHOUSE, and TRINO_SECRETS_DIR: the role's
-# secrets (trino-shared-secret, lake-query-engine-access-key,
-# lake-query-engine-secret-key; module.yaml) as the core hands them to the
-# node agent over mTLS (never in the role's files).
+# Required environment, which the node agent writes as this module's .env
+# (quality-sdk decision 0013, ruling R3 of 2026-11-29): from the node,
+# QD_MACHINE_DIR (ca.crt, machine.pem) and QD_SECRETS_DIR (the role's
+# secrets: trino-shared-secret, lake-query-engine-access-key,
+# lake-query-engine-secret-key; module.yaml; handed over mTLS, never in the
+# role's files); from the core, QD_MACHINE_NAME (this machine's name, as in
+# its certificate), QD_CORE_NAME (the master's machine name: the
+# coordinator is https://trino.<QD_CORE_NAME> on the master's 443, ruling
+# 90), QD_LAKE_GATE (<lake machine>:443), QD_LAKE_NAME (<lake machine>) and
+# QD_LAKE_WAREHOUSE (once a lake machine is approved).
 # Optional: TRINO_TIER (l), TRINO_STOP_GRACE (30m).
 #
 # Names (ruling 91): this machine's own name is this file's (loopback).
@@ -43,11 +45,11 @@ volumes:
 
 secrets:
   trino-shared-secret:
-    file: ${TRINO_SECRETS_DIR:?}/trino-shared-secret
+    file: ${QD_SECRETS_DIR:?}/trino-shared-secret
   lake-query-engine-access-key:
-    file: ${TRINO_SECRETS_DIR:?}/lake-query-engine-access-key
+    file: ${QD_SECRETS_DIR:?}/lake-query-engine-access-key
   lake-query-engine-secret-key:
-    file: ${TRINO_SECRETS_DIR:?}/lake-query-engine-secret-key
+    file: ${QD_SECRETS_DIR:?}/lake-query-engine-secret-key
 
 services:
   worker:
@@ -63,13 +65,13 @@ services:
     secrets: [trino-shared-secret, lake-query-engine-access-key, lake-query-engine-secret-key]
     environment:
       TRINO_TIER: ${TRINO_TIER:-l}
-      TRINO_NODE_ID: ${TRINO_NODE_NAME:?}
-      TRINO_NODE_NAME: ${TRINO_NODE_NAME:?}
+      TRINO_NODE_ID: ${QD_MACHINE_NAME:?}
+      TRINO_NODE_NAME: ${QD_MACHINE_NAME:?}
       TRINO_DISCOVERY_URI: https://trino.${QD_CORE_NAME:?set QD_CORE_NAME to the master's machine name}
       # The catalogs the coordinator sends resolve these on each node.
       TRINO_LAKE_S3_URL: http://127.0.0.1:9000
-      TRINO_LAKE_WAREHOUSE: ${TRINO_LAKE_WAREHOUSE:?}
-    extra_hosts: ["${TRINO_NODE_NAME:?}:127.0.0.1"]
+      TRINO_LAKE_WAREHOUSE: ${QD_LAKE_WAREHOUSE:?}
+    extra_hosts: ["${QD_MACHINE_NAME:?}:127.0.0.1"]
     volumes:
       - ./trino:/etc/trino-module:ro
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
