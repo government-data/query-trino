@@ -22,11 +22,12 @@ jvm=$(<"$MODULE/etc/jvm.config.in")
 printf '%s\n' "${jvm//@HEAP@/$TRINO_HEAP}" >"$ETC/jvm.config"
 cat >>"$ETC/config.properties" <<PROPS
 
-# Tier ${TRINO_TIER:-l} (tiers.sh): the pool is the heap less the headroom.
+# Tier ${TRINO_TIER:-l} (tiers.sh): the pool is the heap less the headroom;
+# spill on its own volume, at the image's /home/trino (compose.yml).
 memory.heap-headroom-per-node=${TRINO_HEADROOM}
 query.max-memory-per-node=${TRINO_NODE_CAP}
 spill-enabled=true
-spiller-spill-path=/spill
+spiller-spill-path=/home/trino
 spill-compression-codec=LZ4
 shutdown.grace-period=${TRINO_SHUTDOWN_GRACE:-10s}
 PROPS

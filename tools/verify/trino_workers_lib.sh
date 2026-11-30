@@ -32,6 +32,6 @@ worker() { # NAME [IMAGE]
     -v "$D/secrets/trino-shared-secret:/run/secrets/trino-shared-secret:ro" \
     -v "$D/secrets/lake-query-engine-access-key:/run/secrets/lake-query-engine-access-key:ro" \
     -v "$D/secrets/lake-query-engine-secret-key:/run/secrets/lake-query-engine-secret-key:ro" \
-    --tmpfs /spill:uid=1000,gid=1000 "${2:-$TRINO_IMAGE}" >/dev/null
+    --tmpfs /home/trino:uid=1000,gid=1000 "${2:-$TRINO_IMAGE}" >/dev/null
 }
 
